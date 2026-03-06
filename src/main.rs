@@ -1,6 +1,101 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use eframe::egui;
+use std::time::Instant;
+
+// ── Pomodoro ────────────────────────────────────────────────
+
+const WORK_SECS: u32 = 25 * 60;
+const BREAK_SECS: u32 = 5 * 60;
+
+#[derive(PartialEq, Clone, Copy)]
+enum PomodoroPhase {
+    Work,
+    Break,
+}
+
+struct Pomodoro {
+    remaining_secs: u32,
+    phase: PomodoroPhase,
+    running: bool,
+    last_tick: Option<Instant>,
+}
+
+impl Default for Pomodoro {
+    fn default() -> Self {
+        Self {
+            remaining_secs: WORK_SECS,
+            phase: PomodoroPhase::Work,
+            running: false,
+            last_tick: None,
+        }
+    }
+}
+
+impl Pomodoro {
+    fn tick(&mut self) {
+        if !self.running {
+            return;
+        }
+        let now = Instant::now();
+        if let Some(last) = self.last_tick {
+            let elapsed = now.duration_since(last).as_secs() as u32;
+            if elapsed >= 1 {
+                self.remaining_secs = self.remaining_secs.saturating_sub(elapsed);
+                self.last_tick = Some(now);
+                if self.remaining_secs == 0 {
+                    self.toggle_phase();
+                }
+            }
+        } else {
+            self.last_tick = Some(now);
+        }
+    }
+
+    fn toggle_phase(&mut self) {
+        match self.phase {
+            PomodoroPhase::Work => {
+                self.phase = PomodoroPhase::Break;
+                self.remaining_secs = BREAK_SECS;
+            }
+            PomodoroPhase::Break => {
+                self.phase = PomodoroPhase::Work;
+                self.remaining_secs = WORK_SECS;
+            }
+        }
+        self.running = false;
+        self.last_tick = None;
+    }
+
+    fn start_pause(&mut self) {
+        self.running = !self.running;
+        if !self.running {
+            self.last_tick = None;
+        }
+    }
+
+    fn reset(&mut self) {
+        self.remaining_secs = match self.phase {
+            PomodoroPhase::Work => WORK_SECS,
+            PomodoroPhase::Break => BREAK_SECS,
+        };
+        self.running = false;
+        self.last_tick = None;
+    }
+
+    fn formatted_time(&self) -> String {
+        let m = self.remaining_secs / 60;
+        let s = self.remaining_secs % 60;
+        format!("{m:02}:{s:02}")
+    }
+
+    fn phase_label(&self) -> &str {
+        match self.phase {
+            PomodoroPhase::Work => "WORK",
+            PomodoroPhase::Break => "BREAK",
+        }
+    }
+}
 
 // ── CRT Colors ──────────────────────────────────────────────
 
@@ -12,8 +107,17 @@ const CRT_PANEL_BG: egui::Color32 = egui::Color32::from_rgb(15, 15, 15);
 
 // ── App ─────────────────────────────────────────────────────
 
-#[derive(Default)]
-struct VantomicApp;
+struct VantomicApp {
+    pomodoro: Pomodoro,
+}
+
+impl Default for VantomicApp {
+    fn default() -> Self {
+        Self {
+            pomodoro: Pomodoro::default(),
+        }
+    }
+}
 
 impl VantomicApp {
     fn apply_crt_style(ctx: &egui::Context) {
@@ -65,28 +169,88 @@ impl VantomicApp {
             y += line_spacing;
         }
     }
+
+    fn render_pomodoro(&mut self, ui: &mut egui::Ui) {
+        ui.vertical_centered(|ui| {
+            ui.add_space(20.0);
+
+            ui.label(
+                egui::RichText::new(self.pomodoro.phase_label())
+                    .size(24.0)
+                    .color(CRT_DIM_GREEN),
+            );
+
+            ui.add_space(10.0);
+
+            ui.label(
+                egui::RichText::new(self.pomodoro.formatted_time())
+                    .size(72.0)
+                    .color(CRT_GREEN),
+            );
+
+            ui.add_space(20.0);
+
+            ui.horizontal(|ui| {
+                ui.add_space(ui.available_width() / 2.0 - 100.0);
+
+                let start_label = if self.pomodoro.running {
+                    "[ PAUSE ]"
+                } else {
+                    "[ START ]"
+                };
+                if ui
+                    .button(egui::RichText::new(start_label).size(18.0).color(CRT_GREEN))
+                    .clicked()
+                {
+                    self.pomodoro.start_pause();
+                }
+
+                ui.add_space(10.0);
+
+                if ui
+                    .button(egui::RichText::new("[ RESET ]").size(18.0).color(CRT_DIM_GREEN))
+                    .clicked()
+                {
+                    self.pomodoro.reset();
+                }
+            });
+
+            ui.add_space(10.0);
+
+            let total = match self.pomodoro.phase {
+                PomodoroPhase::Work => WORK_SECS,
+                PomodoroPhase::Break => BREAK_SECS,
+            };
+            let progress = 1.0 - (self.pomodoro.remaining_secs as f32 / total as f32);
+            let bar_width = ui.available_width() * 0.8;
+            let (rect, _) = ui.allocate_exact_size(
+                egui::vec2(bar_width, 8.0),
+                egui::Sense::hover(),
+            );
+            let painter = ui.painter();
+            painter.rect_filled(rect, 2.0, CRT_DARK_GREEN);
+            let mut filled = rect;
+            filled.set_width(rect.width() * progress);
+            painter.rect_filled(filled, 2.0, CRT_GREEN);
+        });
+    }
 }
 
 impl eframe::App for VantomicApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         Self::apply_crt_style(ctx);
 
+        self.pomodoro.tick();
+
+        if self.pomodoro.running {
+            ctx.request_repaint_after(std::time::Duration::from_millis(200));
+        }
+
         egui::CentralPanel::default().show(ctx, |ui| {
             let panel_rect = ui.max_rect();
 
             ui.vertical_centered(|ui| {
-                ui.add_space(40.0);
-                ui.label(
-                    egui::RichText::new("── VANTOMIC ──")
-                        .size(32.0)
-                        .color(CRT_GREEN),
-                );
-                ui.add_space(10.0);
-                ui.label(
-                    egui::RichText::new("Pomodoro + Sticky Notes")
-                        .size(16.0)
-                        .color(CRT_DIM_GREEN),
-                );
+                self.render_pomodoro(ui);
             });
 
             let painter = ui.painter();
