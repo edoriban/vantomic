@@ -52,6 +52,22 @@ impl eframe::App for VantomicApp {
             ctx.request_repaint_after(std::time::Duration::from_millis(200));
         }
 
+        // Update window title with timer
+        let title = if self.pomodoro.running {
+            format!("{} — vantomic", self.pomodoro.formatted_time())
+        } else {
+            "vantomic".to_string()
+        };
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
+
+        // Space to start/pause — only when no text widget has focus
+        let nothing_focused = ctx.memory(|mem| mem.focused()).is_none();
+        if nothing_focused
+            && ctx.input(|i| i.key_pressed(egui::Key::Space))
+        {
+            self.pomodoro.start_pause();
+        }
+
         egui::CentralPanel::default().show(ctx, |ui| {
             let panel_rect = ui.max_rect();
 
@@ -71,6 +87,7 @@ impl eframe::App for VantomicApp {
 
             let painter = ui.painter();
             theme::draw_scanlines(painter, panel_rect);
+            theme::draw_vignette(painter, panel_rect);
         });
 
         if let Some(idx) = self.note_to_delete.take() {

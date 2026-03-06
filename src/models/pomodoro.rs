@@ -2,11 +2,14 @@ use std::time::Instant;
 
 pub const WORK_SECS: u32 = 25 * 60;
 pub const BREAK_SECS: u32 = 5 * 60;
+pub const LONG_BREAK_SECS: u32 = 15 * 60;
+pub const SESSIONS_PER_CYCLE: u32 = 4;
 
 #[derive(PartialEq, Clone, Copy)]
 pub enum PomodoroPhase {
     Work,
     Break,
+    LongBreak,
 }
 
 #[derive(PartialEq, Clone, Copy)]
@@ -21,6 +24,7 @@ pub struct Pomodoro {
     pub remaining_secs: u32,
     pub phase: PomodoroPhase,
     pub running: bool,
+    pub session_in_cycle: u32,
     last_tick: Option<Instant>,
 }
 
@@ -30,6 +34,7 @@ impl Default for Pomodoro {
             remaining_secs: WORK_SECS,
             phase: PomodoroPhase::Work,
             running: false,
+            session_in_cycle: 0,
             last_tick: None,
         }
     }
@@ -49,7 +54,9 @@ impl Pomodoro {
                 if self.remaining_secs == 0 {
                     let result = match self.phase {
                         PomodoroPhase::Work => TickResult::WorkCompleted,
-                        PomodoroPhase::Break => TickResult::BreakCompleted,
+                        PomodoroPhase::Break | PomodoroPhase::LongBreak => {
+                            TickResult::BreakCompleted
+                        }
                     };
                     self.toggle_phase();
                     return result;
@@ -64,10 +71,17 @@ impl Pomodoro {
     fn toggle_phase(&mut self) {
         match self.phase {
             PomodoroPhase::Work => {
-                self.phase = PomodoroPhase::Break;
-                self.remaining_secs = BREAK_SECS;
+                self.session_in_cycle += 1;
+                if self.session_in_cycle >= SESSIONS_PER_CYCLE {
+                    self.phase = PomodoroPhase::LongBreak;
+                    self.remaining_secs = LONG_BREAK_SECS;
+                    self.session_in_cycle = 0;
+                } else {
+                    self.phase = PomodoroPhase::Break;
+                    self.remaining_secs = BREAK_SECS;
+                }
             }
-            PomodoroPhase::Break => {
+            PomodoroPhase::Break | PomodoroPhase::LongBreak => {
                 self.phase = PomodoroPhase::Work;
                 self.remaining_secs = WORK_SECS;
             }
@@ -84,10 +98,7 @@ impl Pomodoro {
     }
 
     pub fn reset(&mut self) {
-        self.remaining_secs = match self.phase {
-            PomodoroPhase::Work => WORK_SECS,
-            PomodoroPhase::Break => BREAK_SECS,
-        };
+        self.remaining_secs = self.total_secs();
         self.running = false;
         self.last_tick = None;
     }
@@ -102,6 +113,7 @@ impl Pomodoro {
         match self.phase {
             PomodoroPhase::Work => "WORK",
             PomodoroPhase::Break => "BREAK",
+            PomodoroPhase::LongBreak => "LONG BREAK",
         }
     }
 
@@ -109,6 +121,7 @@ impl Pomodoro {
         match self.phase {
             PomodoroPhase::Work => WORK_SECS,
             PomodoroPhase::Break => BREAK_SECS,
+            PomodoroPhase::LongBreak => LONG_BREAK_SECS,
         }
     }
 

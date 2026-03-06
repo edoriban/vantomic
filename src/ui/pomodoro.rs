@@ -1,6 +1,6 @@
 use eframe::egui;
 
-use crate::models::pomodoro::Pomodoro;
+use crate::models::pomodoro::{Pomodoro, SESSIONS_PER_CYCLE};
 use crate::theme::{CRT_DARK_GREEN, CRT_DIM_GREEN, CRT_GREEN};
 
 pub fn render_pomodoro(pomodoro: &mut Pomodoro, completed_today: u32, ui: &mut egui::Ui) {
@@ -80,25 +80,45 @@ pub fn render_pomodoro(pomodoro: &mut Pomodoro, completed_today: u32, ui: &mut e
             }
         });
 
-        ui.add_space(10.0);
+        ui.add_space(12.0);
 
-        // Horizontal progress bar (secondary indicator)
-        let bar_width = ui.available_width() * 0.8;
-        let (bar_rect, _) =
-            ui.allocate_exact_size(egui::vec2(bar_width, 8.0), egui::Sense::hover());
-        let bar_painter = ui.painter();
-        bar_painter.rect_filled(bar_rect, 2.0, CRT_DARK_GREEN);
-        let mut filled = bar_rect;
-        filled.set_width(bar_rect.width() * progress);
-        bar_painter.rect_filled(filled, 2.0, CRT_GREEN);
+        // Session cycle dots: filled for completed, hollow for remaining
+        let dots_count = SESSIONS_PER_CYCLE;
+        let dot_radius = 5.0;
+        let dot_spacing = 18.0;
+        let total_width = dots_count as f32 * dot_spacing - (dot_spacing - dot_radius * 2.0);
+        let (dots_rect, _) = ui.allocate_exact_size(
+            egui::vec2(total_width, dot_radius * 2.0 + 4.0),
+            egui::Sense::hover(),
+        );
+        let dots_painter = ui.painter();
+        let dots_y = dots_rect.center().y;
+        let dots_start_x = dots_rect.center().x - (dots_count as f32 - 1.0) * dot_spacing / 2.0;
 
-        ui.add_space(10.0);
+        for d in 0..dots_count {
+            let cx = dots_start_x + d as f32 * dot_spacing;
+            let pos = egui::pos2(cx, dots_y);
+            if d < pomodoro.session_in_cycle {
+                dots_painter.circle_filled(pos, dot_radius, CRT_GREEN);
+            } else {
+                dots_painter.circle_stroke(
+                    pos,
+                    dot_radius,
+                    egui::Stroke::new(1.5, CRT_DARK_GREEN),
+                );
+            }
+        }
+
+        ui.add_space(8.0);
 
         // Session counter
         ui.label(
-            egui::RichText::new(format!("COMPLETED: {completed_today}"))
-                .size(16.0)
-                .color(CRT_DIM_GREEN),
+            egui::RichText::new(format!(
+                "SESSIONS: {}/{} | TODAY: {}",
+                pomodoro.session_in_cycle, SESSIONS_PER_CYCLE, completed_today
+            ))
+            .size(13.0)
+            .color(CRT_DIM_GREEN),
         );
     });
 }
