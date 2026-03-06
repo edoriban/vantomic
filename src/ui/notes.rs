@@ -72,6 +72,10 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                         let editing = ui
                             .data(|d| d.get_temp::<bool>(editing_key))
                             .unwrap_or(false);
+                        let title_focus_key = egui::Id::new(("title_focus", i));
+                        let want_title_focus = ui
+                            .data(|d| d.get_temp::<bool>(title_focus_key))
+                            .unwrap_or(false);
 
                         ui.horizontal(|ui| {
                             let display_title = note
@@ -86,22 +90,22 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                     .title
                                     .clone()
                                     .unwrap_or_default();
-                                let te_id = egui::Id::new(("title_edit", i));
                                 let response = ui.add(
                                     egui::TextEdit::singleline(&mut title_buf)
-                                        .id(te_id)
                                         .desired_width(ui.available_width() - 40.0)
                                         .font(egui::TextStyle::Small)
                                         .text_color(CRT_GREEN),
                                 );
+                                if want_title_focus {
+                                    response.request_focus();
+                                    ui.data_mut(|d| d.insert_temp(title_focus_key, false));
+                                }
                                 if response.changed() {
                                     note.title = Some(title_buf);
                                     save_needed = true;
                                 }
                                 if response.lost_focus() {
-                                    ui.data_mut(|d| {
-                                        d.insert_temp(editing_key, false);
-                                    });
+                                    ui.data_mut(|d| d.insert_temp(editing_key, false));
                                 }
                             } else {
                                 let label = ui.label(
@@ -116,10 +120,8 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                     }
                                     ui.data_mut(|d| {
                                         d.insert_temp(editing_key, true);
+                                        d.insert_temp(title_focus_key, true);
                                     });
-                                    let te_id = egui::Id::new(("title_edit", i));
-                                    ui.ctx()
-                                        .memory_mut(|mem| mem.request_focus(te_id));
                                 }
                             }
 
@@ -162,6 +164,11 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                 let unchecked_count =
                                     items.iter().filter(|it| !it.checked).count();
 
+                                // Check if focus was requested last frame
+                                let focus_key = egui::Id::new(("check_focus", i));
+                                let pending_focus: Option<usize> =
+                                    ui.data(|d| d.get_temp(focus_key));
+
                                 for (j, item) in items.iter_mut().enumerate() {
                                     ui.horizontal(|ui| {
                                         if ui.checkbox(&mut item.checked, "").changed() {
@@ -175,14 +182,14 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                             );
                                         } else {
                                             let remaining = ui.available_width() - 25.0;
-                                            let te_id =
-                                                egui::Id::new(("check_item", i, j));
                                             let response = ui.add(
                                                 egui::TextEdit::singleline(&mut item.text)
-                                                    .id(te_id)
                                                     .desired_width(remaining.max(40.0))
                                                     .text_color(CRT_GREEN),
                                             );
+                                            if pending_focus == Some(j) {
+                                                response.request_focus();
+                                            }
                                             if response.changed() {
                                                 save_needed = true;
                                             }
@@ -212,6 +219,13 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                     });
                                 }
 
+                                // Clear pending focus after rendering
+                                if pending_focus.is_some() {
+                                    ui.data_mut(|d| {
+                                        d.insert_temp(focus_key, usize::MAX);
+                                    });
+                                }
+
                                 if !items_to_remove.is_empty() {
                                     for &idx in items_to_remove.iter().rev() {
                                         items.remove(idx);
@@ -223,10 +237,8 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                         checked: false,
                                     });
                                     save_needed = true;
-                                    let new_id =
-                                        egui::Id::new(("check_item", i, idx + 1));
-                                    ui.ctx()
-                                        .memory_mut(|mem| mem.request_focus(new_id));
+                                    // Defer focus to next frame
+                                    ui.data_mut(|d| d.insert_temp(focus_key, idx + 1));
                                 }
 
                                 if ui
@@ -238,15 +250,20 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                         checked: false,
                                     });
                                     save_needed = true;
-                                    // Focus the new item on next frame
-                                    let new_id =
-                                        egui::Id::new(("check_item", i, unchecked_count));
-                                    ui.ctx().memory_mut(|mem| mem.request_focus(new_id));
+                                    // Defer focus to next frame
+                                    ui.data_mut(|d| {
+                                        d.insert_temp(focus_key, unchecked_count);
+                                    });
                                 }
                             }
                             NoteKind::Bullets { items } => {
                                 let mut items_to_remove = Vec::new();
                                 let mut insert_after: Option<usize> = None;
+
+                                // Check if focus was requested last frame
+                                let focus_key = egui::Id::new(("bullet_focus", i));
+                                let pending_focus: Option<usize> =
+                                    ui.data(|d| d.get_temp(focus_key));
 
                                 for (j, item) in items.iter_mut().enumerate() {
                                     ui.horizontal(|ui| {
@@ -256,14 +273,14 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                                 .color(CRT_GREEN),
                                         );
                                         let remaining = ui.available_width() - 25.0;
-                                        let te_id =
-                                            egui::Id::new(("bullet_item", i, j));
                                         let response = ui.add(
                                             egui::TextEdit::singleline(item)
-                                                .id(te_id)
                                                 .desired_width(remaining.max(40.0))
                                                 .text_color(CRT_GREEN),
                                         );
+                                        if pending_focus == Some(j) {
+                                            response.request_focus();
+                                        }
                                         if response.changed() {
                                             save_needed = true;
                                         }
@@ -290,6 +307,13 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                     });
                                 }
 
+                                // Clear pending focus after rendering
+                                if pending_focus.is_some() {
+                                    ui.data_mut(|d| {
+                                        d.insert_temp(focus_key, usize::MAX);
+                                    });
+                                }
+
                                 if !items_to_remove.is_empty() {
                                     for &idx in items_to_remove.iter().rev() {
                                         items.remove(idx);
@@ -298,10 +322,8 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                 } else if let Some(idx) = insert_after {
                                     items.insert(idx + 1, String::new());
                                     save_needed = true;
-                                    let new_id =
-                                        egui::Id::new(("bullet_item", i, idx + 1));
-                                    ui.ctx()
-                                        .memory_mut(|mem| mem.request_focus(new_id));
+                                    // Defer focus to next frame
+                                    ui.data_mut(|d| d.insert_temp(focus_key, idx + 1));
                                 }
 
                                 if ui
@@ -310,10 +332,10 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                 {
                                     items.push(String::new());
                                     save_needed = true;
-                                    let new_id =
-                                        egui::Id::new(("bullet_item", i, items.len() - 1));
-                                    ui.ctx()
-                                        .memory_mut(|mem| mem.request_focus(new_id));
+                                    // Defer focus to next frame
+                                    ui.data_mut(|d| {
+                                        d.insert_temp(focus_key, items.len() - 1);
+                                    });
                                 }
                             }
                         }
