@@ -132,7 +132,7 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                         .button(
                                             egui::RichText::new("[x]")
                                                 .size(12.0)
-                                                .color(egui::Color32::from_rgb(180, 0, 0)),
+                                                .color(crate::theme::CRT_WARN_GREEN),
                                         )
                                         .clicked()
                                     {
@@ -208,7 +208,7 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                                     .button(
                                                         egui::RichText::new("[x]")
                                                             .size(10.0)
-                                                            .color(egui::Color32::from_rgb(180, 0, 0)),
+                                                            .color(crate::theme::CRT_WARN_GREEN),
                                                     )
                                                     .clicked()
                                                 {
@@ -296,7 +296,7 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                                     .button(
                                                         egui::RichText::new("[x]")
                                                             .size(10.0)
-                                                            .color(egui::Color32::from_rgb(180, 0, 0)),
+                                                            .color(crate::theme::CRT_WARN_GREEN),
                                                     )
                                                     .clicked()
                                                 {
