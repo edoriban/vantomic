@@ -2,7 +2,7 @@ use eframe::egui;
 
 use crate::models::note::{CheckItem, NoteKind, NotesData, StickyNote};
 use crate::persistence::notes::save_notes;
-use crate::theme::{CRT_DARK_GREEN, CRT_GREEN};
+use crate::theme::{CRT_DARK_GREEN, CRT_DIM_GREEN, CRT_GREEN};
 
 pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, ui: &mut egui::Ui) {
     ui.vertical(|ui| {
@@ -106,6 +106,9 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                 }
                             }
                             NoteKind::Checklist { items } => {
+                                // Sort: unchecked first, checked last
+                                items.sort_by_key(|item| item.checked);
+
                                 let mut items_to_remove = Vec::new();
 
                                 for (j, item) in items.iter_mut().enumerate() {
@@ -113,24 +116,38 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                         if ui.checkbox(&mut item.checked, "").changed() {
                                             save_needed = true;
                                         }
-                                        let response = ui.add(
-                                            egui::TextEdit::singleline(&mut item.text)
-                                                .desired_width(ui.available_width() - 30.0)
-                                                .text_color(CRT_GREEN),
+                                        if item.checked {
+                                            ui.label(
+                                                egui::RichText::new(&item.text)
+                                                    .strikethrough()
+                                                    .color(CRT_DIM_GREEN),
+                                            );
+                                        } else {
+                                            let remaining = ui.available_width() - 25.0;
+                                            let response = ui.add(
+                                                egui::TextEdit::singleline(&mut item.text)
+                                                    .desired_width(remaining.max(40.0))
+                                                    .text_color(CRT_GREEN),
+                                            );
+                                            if response.changed() {
+                                                save_needed = true;
+                                            }
+                                        }
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                if ui
+                                                    .button(
+                                                        egui::RichText::new("[x]")
+                                                            .size(10.0)
+                                                            .color(egui::Color32::from_rgb(180, 0, 0)),
+                                                    )
+                                                    .clicked()
+                                                {
+                                                    items_to_remove.push(j);
+                                                }
+                                            },
                                         );
-                                        if response.changed() {
-                                            save_needed = true;
-                                        }
-                                        if ui
-                                            .button(
-                                                egui::RichText::new("[x]")
-                                                    .size(10.0)
-                                                    .color(egui::Color32::from_rgb(180, 0, 0)),
-                                            )
-                                            .clicked()
-                                        {
-                                            items_to_remove.push(j);
-                                        }
                                     });
                                 }
 
@@ -162,24 +179,30 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                                 .size(14.0)
                                                 .color(CRT_GREEN),
                                         );
+                                        let remaining = ui.available_width() - 25.0;
                                         let response = ui.add(
                                             egui::TextEdit::singleline(item)
-                                                .desired_width(ui.available_width() - 30.0)
+                                                .desired_width(remaining.max(40.0))
                                                 .text_color(CRT_GREEN),
                                         );
                                         if response.changed() {
                                             save_needed = true;
                                         }
-                                        if ui
-                                            .button(
-                                                egui::RichText::new("[x]")
-                                                    .size(10.0)
-                                                    .color(egui::Color32::from_rgb(180, 0, 0)),
-                                            )
-                                            .clicked()
-                                        {
-                                            items_to_remove.push(j);
-                                        }
+                                        ui.with_layout(
+                                            egui::Layout::right_to_left(egui::Align::Center),
+                                            |ui| {
+                                                if ui
+                                                    .button(
+                                                        egui::RichText::new("[x]")
+                                                            .size(10.0)
+                                                            .color(egui::Color32::from_rgb(180, 0, 0)),
+                                                    )
+                                                    .clicked()
+                                                {
+                                                    items_to_remove.push(j);
+                                                }
+                                            },
+                                        );
                                     });
                                 }
 
