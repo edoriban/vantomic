@@ -26,6 +26,8 @@ impl NoteKind {
 #[derive(Serialize, Deserialize, Clone)]
 pub struct StickyNote {
     pub kind: NoteKind,
+    #[serde(default)]
+    pub title: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -40,6 +42,7 @@ impl Default for NotesData {
                 kind: NoteKind::Text {
                     content: String::from("Welcome to vantomic!"),
                 },
+                title: None,
             }],
         }
     }

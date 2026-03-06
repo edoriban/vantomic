@@ -23,6 +23,7 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                     kind: NoteKind::Text {
                         content: String::new(),
                     },
+                    title: None,
                 });
                 save_notes(notes);
             }
@@ -38,6 +39,7 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                             checked: false,
                         }],
                     },
+                    title: None,
                 });
                 save_notes(notes);
             }
@@ -50,6 +52,7 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                     kind: NoteKind::Bullets {
                         items: vec![String::new()],
                     },
+                    title: None,
                 });
                 save_notes(notes);
             }
@@ -64,17 +67,62 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
 
                 for (i, note) in notes.notes.iter_mut().enumerate() {
                     ui.group(|ui| {
-                        // Header: #N TYPE + delete button
+                        // Header: title (double-click to edit) + delete button
+                        let editing_key = egui::Id::new(("editing_title", i));
+                        let editing = ui
+                            .data(|d| d.get_temp::<bool>(editing_key))
+                            .unwrap_or(false);
+
                         ui.horizontal(|ui| {
-                            ui.label(
-                                egui::RichText::new(format!(
-                                    "#{} {}",
-                                    i + 1,
-                                    note.kind.label()
-                                ))
-                                .size(12.0)
-                                .color(CRT_DARK_GREEN),
-                            );
+                            let display_title = note
+                                .title
+                                .clone()
+                                .unwrap_or_else(|| {
+                                    format!("#{} {}", i + 1, note.kind.label())
+                                });
+
+                            if editing {
+                                let mut title_buf = note
+                                    .title
+                                    .clone()
+                                    .unwrap_or_default();
+                                let te_id = egui::Id::new(("title_edit", i));
+                                let response = ui.add(
+                                    egui::TextEdit::singleline(&mut title_buf)
+                                        .id(te_id)
+                                        .desired_width(ui.available_width() - 40.0)
+                                        .font(egui::TextStyle::Small)
+                                        .text_color(CRT_GREEN),
+                                );
+                                if response.changed() {
+                                    note.title = Some(title_buf);
+                                    save_needed = true;
+                                }
+                                if response.lost_focus() {
+                                    ui.data_mut(|d| {
+                                        d.insert_temp(editing_key, false);
+                                    });
+                                }
+                            } else {
+                                let label = ui.label(
+                                    egui::RichText::new(&display_title)
+                                        .size(12.0)
+                                        .color(CRT_DARK_GREEN),
+                                );
+                                if label.double_clicked() {
+                                    if note.title.is_none() {
+                                        note.title = Some(display_title);
+                                        save_needed = true;
+                                    }
+                                    ui.data_mut(|d| {
+                                        d.insert_temp(editing_key, true);
+                                    });
+                                    let te_id = egui::Id::new(("title_edit", i));
+                                    ui.ctx()
+                                        .memory_mut(|mem| mem.request_focus(te_id));
+                                }
+                            }
+
                             ui.with_layout(
                                 egui::Layout::right_to_left(egui::Align::Center),
                                 |ui| {
@@ -110,6 +158,9 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                 items.sort_by_key(|item| item.checked);
 
                                 let mut items_to_remove = Vec::new();
+                                let mut insert_after: Option<usize> = None;
+                                let unchecked_count =
+                                    items.iter().filter(|it| !it.checked).count();
 
                                 for (j, item) in items.iter_mut().enumerate() {
                                     ui.horizontal(|ui| {
@@ -124,13 +175,23 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                             );
                                         } else {
                                             let remaining = ui.available_width() - 25.0;
+                                            let te_id =
+                                                egui::Id::new(("check_item", i, j));
                                             let response = ui.add(
                                                 egui::TextEdit::singleline(&mut item.text)
+                                                    .id(te_id)
                                                     .desired_width(remaining.max(40.0))
                                                     .text_color(CRT_GREEN),
                                             );
                                             if response.changed() {
                                                 save_needed = true;
+                                            }
+                                            if response.lost_focus()
+                                                && ui.input(|inp| {
+                                                    inp.key_pressed(egui::Key::Enter)
+                                                })
+                                            {
+                                                insert_after = Some(j);
                                             }
                                         }
                                         ui.with_layout(
@@ -156,6 +217,16 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                         items.remove(idx);
                                     }
                                     save_needed = true;
+                                } else if let Some(idx) = insert_after {
+                                    items.insert(idx + 1, CheckItem {
+                                        text: String::new(),
+                                        checked: false,
+                                    });
+                                    save_needed = true;
+                                    let new_id =
+                                        egui::Id::new(("check_item", i, idx + 1));
+                                    ui.ctx()
+                                        .memory_mut(|mem| mem.request_focus(new_id));
                                 }
 
                                 if ui
@@ -167,10 +238,15 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                         checked: false,
                                     });
                                     save_needed = true;
+                                    // Focus the new item on next frame
+                                    let new_id =
+                                        egui::Id::new(("check_item", i, unchecked_count));
+                                    ui.ctx().memory_mut(|mem| mem.request_focus(new_id));
                                 }
                             }
                             NoteKind::Bullets { items } => {
                                 let mut items_to_remove = Vec::new();
+                                let mut insert_after: Option<usize> = None;
 
                                 for (j, item) in items.iter_mut().enumerate() {
                                     ui.horizontal(|ui| {
@@ -180,13 +256,21 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                                 .color(CRT_GREEN),
                                         );
                                         let remaining = ui.available_width() - 25.0;
+                                        let te_id =
+                                            egui::Id::new(("bullet_item", i, j));
                                         let response = ui.add(
                                             egui::TextEdit::singleline(item)
+                                                .id(te_id)
                                                 .desired_width(remaining.max(40.0))
                                                 .text_color(CRT_GREEN),
                                         );
                                         if response.changed() {
                                             save_needed = true;
+                                        }
+                                        if response.lost_focus()
+                                            && ui.input(|inp| inp.key_pressed(egui::Key::Enter))
+                                        {
+                                            insert_after = Some(j);
                                         }
                                         ui.with_layout(
                                             egui::Layout::right_to_left(egui::Align::Center),
@@ -211,6 +295,13 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                         items.remove(idx);
                                     }
                                     save_needed = true;
+                                } else if let Some(idx) = insert_after {
+                                    items.insert(idx + 1, String::new());
+                                    save_needed = true;
+                                    let new_id =
+                                        egui::Id::new(("bullet_item", i, idx + 1));
+                                    ui.ctx()
+                                        .memory_mut(|mem| mem.request_focus(new_id));
                                 }
 
                                 if ui
@@ -219,6 +310,10 @@ pub fn render_notes(notes: &mut NotesData, note_to_delete: &mut Option<usize>, u
                                 {
                                     items.push(String::new());
                                     save_needed = true;
+                                    let new_id =
+                                        egui::Id::new(("bullet_item", i, items.len() - 1));
+                                    ui.ctx()
+                                        .memory_mut(|mem| mem.request_focus(new_id));
                                 }
                             }
                         }
