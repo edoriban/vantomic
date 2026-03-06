@@ -1,0 +1,11 @@
+[package]
+name = "vantomic"
+version = "0.1.0"
+edition = "2021"
+description = "Pomodoro timer & sticky notes with CRT/retro aesthetic"
+
+[dependencies]
+eframe = "0.31"
+chrono = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
