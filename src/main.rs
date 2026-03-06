@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use eframe::egui;
+use serde::{Deserialize, Serialize};
 use std::time::Instant;
 
 // ── Pomodoro ────────────────────────────────────────────────
@@ -97,6 +98,50 @@ impl Pomodoro {
     }
 }
 
+// ── Sticky Notes ────────────────────────────────────────────
+
+#[derive(Serialize, Deserialize, Clone)]
+struct StickyNote {
+    text: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct NotesData {
+    notes: Vec<StickyNote>,
+}
+
+impl Default for NotesData {
+    fn default() -> Self {
+        Self {
+            notes: vec![StickyNote {
+                text: String::from("Welcome to vantomic!"),
+            }],
+        }
+    }
+}
+
+fn notes_path() -> std::path::PathBuf {
+    let base = std::env::var_os("APPDATA")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("."));
+    base.join("vantomic_notes.json")
+}
+
+fn load_notes() -> NotesData {
+    let path = notes_path();
+    std::fs::read_to_string(&path)
+        .ok()
+        .and_then(|data| serde_json::from_str(&data).ok())
+        .unwrap_or_default()
+}
+
+fn save_notes(data: &NotesData) {
+    if let Ok(json) = serde_json::to_string_pretty(data) {
+        let _ = std::fs::write(notes_path(), json);
+    }
+}
+
 // ── CRT Colors ──────────────────────────────────────────────
 
 const CRT_BG: egui::Color32 = egui::Color32::from_rgb(10, 10, 10);
@@ -109,12 +154,16 @@ const CRT_PANEL_BG: egui::Color32 = egui::Color32::from_rgb(15, 15, 15);
 
 struct VantomicApp {
     pomodoro: Pomodoro,
+    notes: NotesData,
+    note_to_delete: Option<usize>,
 }
 
 impl Default for VantomicApp {
     fn default() -> Self {
         Self {
             pomodoro: Pomodoro::default(),
+            notes: load_notes(),
+            note_to_delete: None,
         }
     }
 }
@@ -234,6 +283,78 @@ impl VantomicApp {
             painter.rect_filled(filled, 2.0, CRT_GREEN);
         });
     }
+
+    fn render_notes(&mut self, ui: &mut egui::Ui) {
+        ui.vertical(|ui| {
+            ui.label(
+                egui::RichText::new("── STICKY NOTES ──")
+                    .size(16.0)
+                    .color(CRT_DIM_GREEN),
+            );
+
+            ui.add_space(8.0);
+
+            if ui
+                .button(egui::RichText::new("[ + NEW NOTE ]").color(CRT_GREEN))
+                .clicked()
+            {
+                self.notes.notes.push(StickyNote {
+                    text: String::new(),
+                });
+                save_notes(&self.notes);
+            }
+
+            ui.add_space(8.0);
+
+            egui::ScrollArea::vertical()
+                .auto_shrink([false; 2])
+                .show(ui, |ui| {
+                    let mut save_needed = false;
+
+                    for (i, note) in self.notes.notes.iter_mut().enumerate() {
+                        ui.group(|ui| {
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    egui::RichText::new(format!("#{}", i + 1))
+                                        .size(12.0)
+                                        .color(CRT_DARK_GREEN),
+                                );
+                                ui.with_layout(
+                                    egui::Layout::right_to_left(egui::Align::Center),
+                                    |ui| {
+                                        if ui
+                                            .button(
+                                                egui::RichText::new("[x]")
+                                                    .size(12.0)
+                                                    .color(egui::Color32::from_rgb(180, 0, 0)),
+                                            )
+                                            .clicked()
+                                        {
+                                            self.note_to_delete = Some(i);
+                                        }
+                                    },
+                                );
+                            });
+
+                            let response = ui.add(
+                                egui::TextEdit::multiline(&mut note.text)
+                                    .desired_width(f32::INFINITY)
+                                    .desired_rows(3)
+                                    .text_color(CRT_GREEN),
+                            );
+                            if response.changed() {
+                                save_needed = true;
+                            }
+                        });
+                        ui.add_space(4.0);
+                    }
+
+                    if save_needed {
+                        save_notes(&self.notes);
+                    }
+                });
+        });
+    }
 }
 
 impl eframe::App for VantomicApp {
@@ -249,13 +370,26 @@ impl eframe::App for VantomicApp {
         egui::CentralPanel::default().show(ctx, |ui| {
             let panel_rect = ui.max_rect();
 
-            ui.vertical_centered(|ui| {
-                self.render_pomodoro(ui);
+            ui.columns(2, |columns| {
+                columns[0].vertical(|ui| {
+                    self.render_pomodoro(ui);
+                });
+
+                columns[1].vertical(|ui| {
+                    self.render_notes(ui);
+                });
             });
 
             let painter = ui.painter();
             Self::draw_scanlines(painter, panel_rect);
         });
+
+        if let Some(idx) = self.note_to_delete.take() {
+            if idx < self.notes.notes.len() {
+                self.notes.notes.remove(idx);
+                save_notes(&self.notes);
+            }
+        }
     }
 }
 
