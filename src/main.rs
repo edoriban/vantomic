@@ -2,6 +2,7 @@
 
 mod app;
 mod models;
+mod notifications;
 mod persistence;
 mod theme;
 mod ui;

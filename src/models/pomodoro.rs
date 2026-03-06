@@ -9,6 +9,14 @@ pub enum PomodoroPhase {
     Break,
 }
 
+#[derive(PartialEq, Clone, Copy)]
+pub enum TickResult {
+    Running,
+    WorkCompleted,
+    BreakCompleted,
+    Idle,
+}
+
 pub struct Pomodoro {
     pub remaining_secs: u32,
     pub phase: PomodoroPhase,
@@ -28,9 +36,9 @@ impl Default for Pomodoro {
 }
 
 impl Pomodoro {
-    pub fn tick(&mut self) {
+    pub fn tick(&mut self) -> TickResult {
         if !self.running {
-            return;
+            return TickResult::Idle;
         }
         let now = Instant::now();
         if let Some(last) = self.last_tick {
@@ -39,12 +47,18 @@ impl Pomodoro {
                 self.remaining_secs = self.remaining_secs.saturating_sub(elapsed);
                 self.last_tick = Some(now);
                 if self.remaining_secs == 0 {
+                    let result = match self.phase {
+                        PomodoroPhase::Work => TickResult::WorkCompleted,
+                        PomodoroPhase::Break => TickResult::BreakCompleted,
+                    };
                     self.toggle_phase();
+                    return result;
                 }
             }
         } else {
             self.last_tick = Some(now);
         }
+        TickResult::Running
     }
 
     fn toggle_phase(&mut self) {
@@ -96,5 +110,9 @@ impl Pomodoro {
             PomodoroPhase::Work => WORK_SECS,
             PomodoroPhase::Break => BREAK_SECS,
         }
+    }
+
+    pub fn progress(&self) -> f32 {
+        1.0 - (self.remaining_secs as f32 / self.total_secs() as f32)
     }
 }
