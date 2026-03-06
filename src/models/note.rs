@@ -21,6 +21,12 @@ impl NoteKind {
             Self::Bullets { .. } => "BULLETS",
         }
     }
+
+    pub fn sort_checklist(&mut self) {
+        if let NoteKind::Checklist { items } = self {
+            items.sort_by_key(|item| item.checked);
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone)]

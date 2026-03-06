@@ -2,17 +2,14 @@ use eframe::egui;
 
 use crate::models::pomodoro::{Pomodoro, SESSIONS_PER_CYCLE};
 use crate::theme::{CRT_DARK_GREEN, CRT_DIM_GREEN, CRT_GREEN};
+use crate::ui::atoms::{crt_button, crt_button_dim, crt_heading};
 
 pub fn render_pomodoro(pomodoro: &mut Pomodoro, completed_today: u32, ui: &mut egui::Ui) {
     ui.vertical_centered(|ui| {
         ui.add_space(10.0);
 
         // Phase label
-        ui.label(
-            egui::RichText::new(pomodoro.phase_label())
-                .size(24.0)
-                .color(CRT_DIM_GREEN),
-        );
+        crt_heading(ui, pomodoro.phase_label(), 24.0, CRT_DIM_GREEN);
 
         ui.add_space(10.0);
 
@@ -59,23 +56,13 @@ pub fn render_pomodoro(pomodoro: &mut Pomodoro, completed_today: u32, ui: &mut e
             } else {
                 "[ START ]"
             };
-            if ui
-                .button(egui::RichText::new(start_label).size(18.0).color(CRT_GREEN))
-                .clicked()
-            {
+            if crt_button(ui, start_label, 18.0).clicked() {
                 pomodoro.start_pause();
             }
 
             ui.add_space(10.0);
 
-            if ui
-                .button(
-                    egui::RichText::new("[ RESET ]")
-                        .size(18.0)
-                        .color(CRT_DIM_GREEN),
-                )
-                .clicked()
-            {
+            if crt_button_dim(ui, "[ RESET ]", 18.0).clicked() {
                 pomodoro.reset();
             }
         });
@@ -112,14 +99,11 @@ pub fn render_pomodoro(pomodoro: &mut Pomodoro, completed_today: u32, ui: &mut e
         ui.add_space(8.0);
 
         // Session counter
-        ui.label(
-            egui::RichText::new(format!(
-                "SESSIONS: {}/{} | TODAY: {}",
-                pomodoro.session_in_cycle, SESSIONS_PER_CYCLE, completed_today
-            ))
-            .size(13.0)
-            .color(CRT_DIM_GREEN),
+        let session_text = format!(
+            "SESSIONS: {}/{} | TODAY: {}",
+            pomodoro.session_in_cycle, SESSIONS_PER_CYCLE, completed_today
         );
+        crt_heading(ui, &session_text, 13.0, CRT_DIM_GREEN);
     });
 }
 
