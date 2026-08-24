@@ -4,13 +4,13 @@ use crate::models::note::CheckItem;
 use crate::theme::CRT_DIM_GREEN;
 use crate::ui::atoms::{crt_button, crt_delete_button, crt_text_input};
 
-pub fn render_checklist(items: &mut Vec<CheckItem>, note_index: usize, ui: &mut egui::Ui) -> bool {
+pub fn render_checklist(items: &mut Vec<CheckItem>, note_id: u64, ui: &mut egui::Ui) -> bool {
     let mut save_needed = false;
     let mut items_to_remove = Vec::new();
     let mut insert_after: Option<usize> = None;
     let unchecked_count = items.iter().filter(|it| !it.checked).count();
 
-    let focus_key = egui::Id::new(("check_focus", note_index));
+    let focus_key = egui::Id::new(("check_focus", note_id));
     let pending_focus: Option<usize> = ui.data(|d| d.get_temp(focus_key));
 
     for (j, item) in items.iter_mut().enumerate() {

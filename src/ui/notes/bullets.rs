@@ -3,12 +3,12 @@ use eframe::egui;
 use crate::theme::CRT_GREEN;
 use crate::ui::atoms::{crt_button, crt_delete_button, crt_text_input};
 
-pub fn render_bullets(items: &mut Vec<String>, note_index: usize, ui: &mut egui::Ui) -> bool {
+pub fn render_bullets(items: &mut Vec<String>, note_id: u64, ui: &mut egui::Ui) -> bool {
     let mut save_needed = false;
     let mut items_to_remove = Vec::new();
     let mut insert_after: Option<usize> = None;
 
-    let focus_key = egui::Id::new(("bullet_focus", note_index));
+    let focus_key = egui::Id::new(("bullet_focus", note_id));
     let pending_focus: Option<usize> = ui.data(|d| d.get_temp(focus_key));
 
     for (j, item) in items.iter_mut().enumerate() {

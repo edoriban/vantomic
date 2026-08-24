@@ -16,23 +16,23 @@ pub fn apply_crt_style(ctx: &egui::Context) {
     style.visuals.panel_fill = CRT_BG;
     style.visuals.extreme_bg_color = CRT_BG;
 
-    style.visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0, CRT_GREEN);
-    style.visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0, CRT_DIM_GREEN);
-    style.visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.5, CRT_GREEN);
-    style.visuals.widgets.active.fg_stroke = egui::Stroke::new(2.0, CRT_GREEN);
+    style.visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, CRT_GREEN);
+    style.visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0_f32, CRT_DIM_GREEN);
+    style.visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.5_f32, CRT_GREEN);
+    style.visuals.widgets.active.fg_stroke = egui::Stroke::new(2.0_f32, CRT_GREEN);
 
     style.visuals.widgets.noninteractive.bg_fill = CRT_PANEL_BG;
     style.visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(20, 20, 20);
     style.visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(0, 40, 0);
     style.visuals.widgets.active.bg_fill = egui::Color32::from_rgb(0, 60, 0);
 
-    style.visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, CRT_DARK_GREEN);
-    style.visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, CRT_DARK_GREEN);
-    style.visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, CRT_DIM_GREEN);
-    style.visuals.widgets.active.bg_stroke = egui::Stroke::new(1.5, CRT_GREEN);
+    style.visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, CRT_DARK_GREEN);
+    style.visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, CRT_DARK_GREEN);
+    style.visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0_f32, CRT_DIM_GREEN);
+    style.visuals.widgets.active.bg_stroke = egui::Stroke::new(1.5_f32, CRT_GREEN);
 
     style.visuals.selection.bg_fill = egui::Color32::from_rgb(0, 80, 0);
-    style.visuals.selection.stroke = egui::Stroke::new(1.0, CRT_GREEN);
+    style.visuals.selection.stroke = egui::Stroke::new(1.0_f32, CRT_GREEN);
 
     // Sharp corners — CRT monitors don't have rounded UI
     let sharp = egui::CornerRadius::same(1);
@@ -46,13 +46,26 @@ pub fn apply_crt_style(ctx: &egui::Context) {
     ctx.set_style(style);
 }
 
+/// Per-viewport CRT overlay: scanlines + vignette over THIS context's own
+/// screen rect, painted on a Foreground layer (pure painting — cannot
+/// intercept input). Called once per surface: root update() AND every note
+/// viewport body.
+pub fn paint_crt_overlay(ctx: &egui::Context) {
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::new("crt_overlay"),
+    ));
+    draw_scanlines(&painter, ctx.screen_rect());
+    draw_vignette(&painter, ctx.screen_rect());
+}
+
 pub fn draw_scanlines(painter: &egui::Painter, rect: egui::Rect) {
     let line_spacing = 2.0;
     let mut y = rect.top();
     while y < rect.bottom() {
         painter.line_segment(
             [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
-            egui::Stroke::new(1.0, egui::Color32::from_rgba_premultiplied(0, 0, 0, 45)),
+            egui::Stroke::new(1.0_f32, egui::Color32::from_rgba_premultiplied(0, 0, 0, 45)),
         );
         y += line_spacing;
     }

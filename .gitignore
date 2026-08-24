@@ -2,3 +2,4 @@
 *.pdb
 *.tar
 .claude/
+.atl/
